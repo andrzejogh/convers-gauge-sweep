@@ -26,10 +26,6 @@ holding the "sweep already done" marker alone between restarts — has been answ
 confirmed that its stack tops out well below the window and it never writes into it (details
 in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)).
 
-Long-term use so far means **one car** (Mondeo MK4 FL). Reports from other vehicles are very
-welcome — read [docs/TESTING.md](docs/TESTING.md), run the tools against your own dump before
-touching the car, and [open an issue](../../issues) with what you see, good or bad.
-
 ---
 
 ## ⚠️ DISCLAIMER — READ BEFORE YOU DO ANYTHING
@@ -90,7 +86,7 @@ Adds a switchable **`Gauge sweep`** entry to `Settings → Advanced`. The settin
 by the cluster's own menu engine and survives ignition cycles. Switching it back on gives
 you an immediate needle test, which is a pleasant way to show it off.
 
-> **⚠️ This variant only applies to 14.12 firmware modified by m0rtar** — the build whose
+> **⚠️ This variant only applies to 14.12 firmware modified by m0rtal** — the build whose
 > `Advanced` menu already contains `Digital speed` and `Engine temp & Voltage`. On stock
 > firmware that menu screen does not exist in the form this tool clones.
 >
@@ -99,7 +95,7 @@ you an immediate needle test, which is a pleasant way to show it off.
 >
 > ```
 > AssertionError: no screen header @0xdd240 (found 0xefefefef) - this image does not
-> have m0rtar's relocated Advanced menu; the menu variant of the patch does not apply here
+> have m0rtal's relocated Advanced menu; the menu variant of the patch does not apply here
 > ```
 >
 > If you get that, use variant 1.
@@ -123,7 +119,7 @@ and can add an on/off item for **your own** modification just as well.
 | Cluster | Ford **Convers+** (MAC7116, ARM7TDMI-S, Thumb, big-endian) |
 | Firmware | **14.12** (`main` partition `CS7T-14C026-CD`) and **15.07** (`CS7T-14C026-CG`), based at `0x5000` |
 | In daily use on | Mondeo MK4 FL (facelift) — 14.12 from August 2026, 15.07 from October 2026 |
-| Variant 2 additionally | 14.12 firmware modified by **m0rtar** (Advanced menu with Digital speed) |
+| Variant 2 additionally | 14.12 firmware modified by **m0rtal** (Advanced menu with Digital speed) |
 
 The version is recognised from the image: its part number **and** every anchor the patch
 relies on (both hook sites, the power-state getter, the factory code that accepts the sweep
@@ -141,7 +137,7 @@ Any patch changes that total; if nothing compensates, the cluster logs **DTC U30
 reports an internal fault on CAN — on a car with adaptive cruise control you get **"ACC not
 available"** a few seconds after start. The patch therefore finishes by setting one word of
 empty filler (`0x0F0FFC`) so the image adds up to zero again, and `verify_patch.py` checks
-it. Images that already have the test switched off (m0rtar's 14.12 build does) are left
+it. Images that already have the test switched off (m0rtal's 14.12 build does) are left
 exactly as they were. [convers-bt-audio](https://github.com/andrzejogh/convers-bt-audio)
 uses the same word in the same way, so the two patches can be applied in either order.
 
@@ -184,14 +180,14 @@ docs/TESTING.md              verify on your own dump before touching the car
   They come from two different variables and two different processing chains — the needle
   goes through the factory calibration table (which by law reads high), the digital value
   does not. This patch touches neither of them.
-- **Variant 2 needs m0rtar's 14.12 firmware**, as described above. On 15.07 use variant 1.
+- **Variant 2 needs m0rtal's 14.12 firmware**, as described above. On 15.07 use variant 1.
 
 ---
 
 ## Contributing
 
-Bug reports, dumps that the tools refuse, and confirmations from other vehicles are all
-welcome — open an [issue](../../issues). Please **never attach a firmware dump**; it
+Bug reports and dumps that the tools refuse are welcome — open an
+[issue](../../issues). Please **never attach a firmware dump**; it
 contains your VIN.
 
 If you have a cluster on the bench, a CAN capture, or a different firmware build, that is

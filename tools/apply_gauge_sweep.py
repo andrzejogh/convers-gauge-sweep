@@ -103,7 +103,7 @@ Usage:
                               [--no-balance]
 
   --flag enables the optional on/off switch byte written by the Advanced menu item
-  (see apply_menu_item.py, 14.12 m0rtar build only). Without it the sweep is always on.
+  (see apply_menu_item.py, 14.12 m0rtal build only). Without it the sweep is always on.
   --no-balance skips the flash self-test balancing - only for building intermediate images
   that another tool will balance; never flash such an image on its own.
 """

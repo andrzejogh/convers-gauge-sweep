@@ -1,8 +1,7 @@
 # Testing — before you touch the car
 
-> The patch has been in daily use for months on 14.12 and 15.07 in one car. Your vehicle
-> and dump may still differ — the more of this you do, the more useful your report is if
-> something behaves differently.
+> The patch has been in daily use for months on 14.12 and 15.07. Checking your own dump
+> first still costs nothing and catches a wrong file before it reaches the car.
 
 Everything on this page runs on your desk, against **your own dump**. No car, no CAN
 adapter, no risk.
@@ -30,11 +29,11 @@ So the honest test of "does this apply to my firmware?" is simply to run it. If 
 `OK` on every line, it matched. If it raises an `AssertionError`, it did not — and nothing
 was written.
 
-A stock image without m0rtar's menu gives exactly this, which is the intended outcome:
+A stock image without m0rtal's menu gives exactly this, which is the intended outcome:
 
 ```
 AssertionError: no screen header @0xdd240 (found 0xefefefef) - this image does not have
-m0rtar's relocated Advanced menu; the menu variant of the patch does not apply here
+m0rtal's relocated Advanced menu; the menu variant of the patch does not apply here
 ```
 
 ## 2. Verify the result before flashing

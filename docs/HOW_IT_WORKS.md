@@ -201,7 +201,7 @@ few bytes of stack.
 `apply_menu_item.py` is independent of the sweep and can carry any on/off setting.
 
 On this cluster the live `Advanced` screen is **not** the factory descriptor at `0x08A9C8`
-— that one is dead. m0rtar's build relocated the screen to `0x0DD224` and hooked it up with
+— that one is dead. m0rtal's build relocated the screen to `0x0DD224` and hooked it up with
 two pointers in the screen tables. The tool does the same thing once more: clones the live
 descriptor into free `0xEF` space, relocates its internal pointers, appends one `0x48`-byte
 record of type `0x37` (on/off) pointing at a setting byte in RAM, bumps the item count, and
@@ -265,7 +265,7 @@ cruise control that shows up as **"ACC not available"** a few seconds after star
 So the last step of `apply_gauge_sweep.py` is to set one word of empty `0xEF` linker filler,
 at `0x0F0FFC` in both versions, to whatever makes the image add up to 0 again. Images that
 have the test switched off — the `bne` in its "done?" routine replaced by a `nop`, as in
-m0rtar's 14.12 build — are recognised and left untouched, so the 14.12 output on that build is
+m0rtal's 14.12 build — are recognised and left untouched, so the 14.12 output on that build is
 byte-identical to what earlier releases produced. `verify_patch.py` recomputes the sum on the
 patched image and refuses it if it is not 0.
 

@@ -25,7 +25,7 @@ added up as 32-bit big-endian words; the total must be 0. The factory applicatio
 to exactly 0. Any patch changes the total, the test fails, the cluster stores DTC U3000 and flags
 an internal fault on CAN - on a car with adaptive cruise control: "ACC not available" a few
 seconds after start. So the last step of the patch is balance(): one word of 0xEF linker fill
-(SUM_WORD) is set so that the image adds up to 0 again. Some modified images (m0rtar's 14.12
+(SUM_WORD) is set so that the image adds up to 0 again. Some modified images (m0rtal's 14.12
 build among them) have the test switched off instead - the `bne` in "done?" replaced by a nop;
 those are left as they are. SUM_WORD is the same word convers-bt-audio uses, and both tools
 re-balance from the current state, so they can be applied in either order.
@@ -60,7 +60,7 @@ VERSIONS = {
         CAVE=0x9B8AC, CAVE_FILL=0x00,          # 448 zero bytes (the car-proven placement)
         SUM_START=0x218F0,
         SUM_WORD=0xF0FFC,                      # inside the 0xEF linker fill 0xD7430..0xFFFF8
-        MENU=True,                             # apply_menu_item.py knows m0rtar's 14.12 menu
+        MENU=True,                             # apply_menu_item.py knows m0rtal's 14.12 menu
     ),
     "15.07": dict(
         part="CS7T-14C026-CG",

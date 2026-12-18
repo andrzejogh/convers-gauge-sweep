@@ -32,7 +32,7 @@ python tools/vbf_tool.py unpack original.vbf main.bin
 python tools/apply_gauge_sweep.py main.bin main_sweep.bin
 ```
 
-**Variant 2 — with a `Gauge sweep` item in the `Advanced` menu.** Requires 14.12 firmware modified by m0rtar (see the README); on anything else the second command aborts without writing:
+**Variant 2 — with a `Gauge sweep` item in the `Advanced` menu.** Requires 14.12 firmware modified by m0rtal (see the README); on anything else the second command aborts without writing:
 
 ```bash
 python tools/apply_gauge_sweep.py main.bin tmp.bin --flag 0x400018BB
@@ -42,7 +42,7 @@ python tools/apply_menu_item.py tmp.bin main_sweep.bin \
 
 Both tools print what they matched and what they wrote. Every hook site is checked against its expected bytes, and the code cave is checked for being empty, so a mismatch stops the process instead of producing a bad image.
 
-The last line of `apply_gauge_sweep.py` before `Written` is about the cluster's **flash self-test**: either `balancing word ... - image adds up to 0` (stock firmware) or `switched off in this image` (m0rtar's build). Without that word the cluster would log U3000 and, on a car with adaptive cruise control, report "ACC not available" — see the README.
+The last line of `apply_gauge_sweep.py` before `Written` is about the cluster's **flash self-test**: either `balancing word ... - image adds up to 0` (stock firmware) or `switched off in this image` (m0rtal's build). Without that word the cluster would log U3000 and, on a car with adaptive cruise control, report "ACC not available" — see the README.
 
 ## Step 3 — Repack into a VBF
 
@@ -82,9 +82,9 @@ For reference, the expected regions:
 | `0x02FFCA` | 4 B | hook, power-on branch |
 | `0x030682` | 4 B | hook, cluster-off branch |
 | `0x0968AC` | 188 B | code cave (was all zeros) |
-| `0x0EBFFC` | 4 B | flash self-test balancing word — stock firmware only; not written on m0rtar's build, which has the test switched off |
+| `0x0EBFFC` | 4 B | flash self-test balancing word — stock firmware only; not written on m0rtal's build, which has the test switched off |
 
-**Variant 2 (14.12, m0rtar's build) — 798 changed bytes:** the first three above (cave is 224 B) plus
+**Variant 2 (14.12, m0rtal's build) — 798 changed bytes:** the first three above (cave is 224 B) plus
 
 | file offset | size | what |
 |---|---|---|

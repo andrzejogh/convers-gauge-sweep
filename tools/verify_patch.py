@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fw_versions import BASE, Refused, detect, bl_target, sum_ok  # noqa: E402
 
 CAVE_MAX = 0x200
-# m0rtar's 14.12 Advanced menu (apply_menu_item.py)
+# m0rtal's 14.12 Advanced menu (apply_menu_item.py)
 MENU_PTRS = (0x4b39a, 0x4c072)
 MENU_DESC = 0xddd00
 MENU_DESC_MAX = 0x400

@@ -4,8 +4,8 @@
 apply_menu_item.py - add your own on/off item to the Convers+ `Advanced` menu screen
 (KOD partition, base 0x5000).
 
-REQUIRES M0RTAR'S MODIFIED FIRMWARE. On this cluster the live `Advanced` screen is NOT
-the factory descriptor at 0x08A9C8 - that one is dead. m0rtar relocated the screen to
+REQUIRES M0RTAL'S MODIFIED FIRMWARE. On this cluster the live `Advanced` screen is NOT
+the factory descriptor at 0x08A9C8 - that one is dead. m0rtal relocated the screen to
 0x0DD224 (Digital speed / Engine temp & Voltage / on main / in standby) and hooked it up
 with two pointers in the screen tables at 0x04B398 and 0x04C070. This script does exactly
 the same thing one more time: it clones the live descriptor into free space, appends one
@@ -37,7 +37,7 @@ import struct, sys
 BASE = 0x5000
 FILL = 0xEF                       # filler byte used for free space in this partition
 
-# --- the live Advanced screen in m0rtar-modified firmware ---
+# --- the live Advanced screen in m0rtal-modified firmware ---
 SRC_START = 0x0DD200              # descriptor prologue
 SRC_END = 0x0DD3EC                # end of block (only 0xEF beyond this)
 HDR_OFF = 0x40                    # H = SRC_START + 0x40
@@ -71,7 +71,7 @@ def build(data, label=LABEL, value_addr=VALUE_ADDR, new_base=NEW_BASE, index=IND
     H = SRC_START + HDR_OFF
 
     # ---------- 1. validate the input image ----------
-    assert rd32(H) == 0x006B0007, f"no screen header @{H:#x} (found {rd32(H):#010x}) - this image does not have m0rtar's relocated Advanced menu; the menu variant of the patch does not apply here"
+    assert rd32(H) == 0x006B0007, f"no screen header @{H:#x} (found {rd32(H):#010x}) - this image does not have m0rtal's relocated Advanced menu; the menu variant of the patch does not apply here"
     cnt_a, cnt_b = struct.unpack(">HH", d[H + 0x3C - BASE:H + 0x40 - BASE])
     assert cnt_a == cnt_b, f"inconsistent item count: {cnt_a} / {cnt_b}"
     n_items = cnt_a
