@@ -75,9 +75,21 @@ The sweep is always on. Nothing is added to any menu. This is the variant to use
 you specifically want a switch. The firmware version is recognised from the image itself —
 the command is the same for both.
 
+One command, from your original VBF to a VBF ready to flash:
+
 ```bash
+python tools/sweep_vbf.py original.vbf main_sweep.vbf
+```
+
+It unpacks, patches, runs the full `verify_patch.py` check against your original, packs with
+your own VBF as the template and confirms the round-trip. The output is written only if every
+step passes. The same steps by hand, if you prefer to see each one:
+
+```bash
+python tools/vbf_tool.py unpack original.vbf main.bin
 python tools/apply_gauge_sweep.py main.bin main_sweep.bin
-python tools/vbf_tool.py pack main.vbf main_sweep.bin main_sweep.vbf
+python tools/verify_patch.py main.bin main_sweep.bin
+python tools/vbf_tool.py pack original.vbf main_sweep.bin main_sweep.vbf
 ```
 
 ### 2. With a `Gauge sweep` item in the `Advanced` menu
@@ -141,6 +153,25 @@ it. Images that already have the test switched off (m0rtal's 14.12 build does) a
 exactly as they were. [convers-bt-audio](https://github.com/andrzejogh/convers-bt-audio)
 uses the same word in the same way, so the two patches can be applied in either order.
 
+## Together with BT Audio
+
+[convers-bt-audio](https://github.com/andrzejogh/convers-bt-audio) (track title, artist and
+album on the cluster) and this patch use separate code, separate memory and the same flash
+self-test word, and each tool re-balances that word from the current state. They can be
+applied in **either order** and give the same image:
+
+```bash
+python tools/vbf_tool.py unpack original.vbf main.bin
+python <convers-bt-audio>/tools/apply_patch_v3.py main.bin step1.bin
+python <convers-bt-audio>/tools/apply_render.py step1.bin step2.bin
+python tools/apply_gauge_sweep.py step2.bin main_both.bin
+python tools/vbf_tool.py pack original.vbf main_both.bin main_both.vbf
+```
+
+`verify_patch.py` checks one patch against its input, so for a combined image run it on the
+last step (`step2.bin` → `main_both.bin`); the flash self-test line then covers the whole
+image.
+
 ## Requirements
 
 - **Python 3** — that is all. None of the tools here need third-party packages.
@@ -152,11 +183,12 @@ uses the same word in the same way, so the two patches can be applied in either 
 ## Repository layout
 
 ```
+tools/sweep_vbf.py           the whole job in one command: original VBF in, patched VBF out
 tools/apply_gauge_sweep.py   the patch itself (two code veneers, one code cave)
 tools/fw_versions.py         supported firmware versions, their addresses, flash self-test
 tools/apply_menu_item.py     add your own on/off item to the Advanced menu
-tools/vbf_tool.py            VBF <-> BIN, with checksums
-tools/verify_patch.py        check a patched image before you flash it
+tools/vbf_tool.py            VBF <-> BIN, with checksums; refuses a template of another part
+tools/verify_patch.py        check a patched image before you flash it (--disasm: listing)
 docs/HOW_IT_WORKS.md         what is changed, byte by byte, and why
 docs/FLASHING.md             reading, patching and writing back
 docs/TESTING.md              verify on your own dump before touching the car

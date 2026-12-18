@@ -12,8 +12,8 @@ passes the cluster's own flash self-test (otherwise: DTC U3000, "ACC not availab
 Works for every firmware version in fw_versions.py; the version is detected from the
 original image.
 
-Needs nothing but Python 3. (The disassembly listing is optional and uses Capstone if
-you have it installed.)
+Needs nothing but Python 3. The optional --disasm listing (both hook sites and the
+code cave, as Thumb big-endian) needs Capstone: pip install capstone.
 
 Usage:
   python verify_patch.py <original.bin> <patched.bin> [--disasm]
@@ -28,6 +28,41 @@ CAVE_MAX = 0x200
 MENU_PTRS = (0x4b39a, 0x4c072)
 MENU_DESC = 0xddd00
 MENU_DESC_MAX = 0x400
+
+
+def disasm(new, c, diff, menu):
+    """Listing of what the CPU will execute: both hook sites and the code cave."""
+    print("\ndisassembly (Thumb, big-endian)")
+    try:
+        import capstone
+    except ImportError:
+        print("  Capstone is not installed - run: pip install capstone")
+        return
+    md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB | capstone.CS_MODE_BIG_ENDIAN)
+
+    def show(va, n, title):
+        print(f"  {title}")
+        code = bytes(new[va - BASE:va - BASE + n])
+        for ins in md.disasm(code, va):
+            print(f"    {ins.address:08x}  {ins.bytes.hex():<9} {ins.mnemonic:<7} {ins.op_str}")
+
+    show(c["HOOK_TICK"], 4, "hook, power-on branch")
+    show(c["HOOK_OFF"], 4, "hook, cluster-off branch")
+    co = c["CAVE"] - BASE
+    end = max(i for i in diff if co <= i < co + CAVE_MAX) + 1
+    # the cave ends with a literal pool: words, not instructions
+    code_end = c["CAVE"] + ((end - co) & ~3)
+    pool = []
+    for ins in md.disasm(bytes(new[co:end]), c["CAVE"]):
+        h = int.from_bytes(ins.bytes[:2], "big")
+        if ins.size == 2 and h & 0xF800 == 0x4800:            # ldr rX,[pc,#imm8*4]
+            pool.append(((ins.address + 4) & ~3) + (h & 0xFF) * 4)
+    if pool:
+        code_end = min(pool)
+    show(c["CAVE"], code_end - c["CAVE"], f"code cave @{c['CAVE']:#x}")
+    print(f"  literal pool @{code_end:#x}")
+    for a in range(code_end, c["CAVE"] + (end - co), 4):
+        print(f"    {a:08x}  {bytes(new[a - BASE:a - BASE + 4]).hex()}")
 
 
 def main():
@@ -130,6 +165,9 @@ def main():
     print("\nflash self-test")
     good, text = sum_ok(new, c)
     check(good, text, text + " - DO NOT FLASH")
+
+    if "--disasm" in sys.argv[1:]:
+        disasm(new, c, diff, menu)
 
     print("\n" + ("ALL CHECKS PASSED - image looks sane." if ok else
                  "SOMETHING IS WRONG - do not flash this image."))

@@ -19,13 +19,16 @@ VBF FORMAT (verified bit-for-bit against every VBF in the project):
 Usage:
     python vbf_tool.py info   <file.vbf>
     python vbf_tool.py unpack <file.vbf> <out.bin>
-    python vbf_tool.py pack   <template.vbf> <in.bin> <out.vbf>
+    python vbf_tool.py pack   <template.vbf> <in.bin> <out.vbf> [--force]
     python vbf_tool.py verify <file.vbf>
     python vbf_tool.py selftest
 
 'pack' takes the text header and block address from <template.vbf>, inserts <in.bin>
 as the payload and recomputes BOTH checksums. The template MUST be from the same
 family (same sw_part_number), otherwise the cluster gets firmware not meant for it.
+'pack' checks that: when the payload names a part number (the main partition always
+does) and it is not the template's, it refuses. --force overrides that check - there
+is no legitimate reason to need it for this project.
 """
 import binascii
 import os
@@ -87,9 +90,22 @@ class Vbf:
         return errs
 
 
-def build(template_vbf, payload, out_path):
+PART_RE = re.compile(rb"[A-Z0-9]{4}-14C026-[A-Z]{2}")
+
+
+def payload_parts(payload):
+    """Part numbers named inside a payload (the main partition carries its own)."""
+    return sorted({m.decode() for m in PART_RE.findall(bytes(payload))})
+
+
+def build(template_vbf, payload, out_path, force=False):
     """Build a VBF from the payload, using the header and address from the template."""
     t = Vbf(template_vbf)
+    parts = payload_parts(payload)
+    if parts and t.part_number not in parts and not force:
+        raise ValueError(
+            f"template {os.path.basename(template_vbf)} is {t.part_number}, but the image "
+            f"is {', '.join(parts)} - use the VBF this image was unpacked from as the template")
     if len(payload) != t.length:
         raise ValueError(
             f"payload is {len(payload)} B, but template {os.path.basename(template_vbf)} "
@@ -155,16 +171,21 @@ def cmd_unpack(vbf, out_bin):
     print(f"unpacked payload: {out_bin} ({len(v.payload)} B), addr=0x{v.addr:08X}, part={v.part_number}")
 
 
-def cmd_pack(template, in_bin, out_vbf):
+def cmd_pack(template, in_bin, out_vbf, force=False):
     payload = open(in_bin, 'rb').read()
     t = Vbf(template)
-    path, cks, size = build(template, payload, out_vbf)
+    try:
+        path, cks, size = build(template, payload, out_vbf, force)
+    except ValueError as e:
+        print(f"REFUSED - nothing written: {e}")
+        return 1
     print(f"template      : {os.path.basename(template)}  (part={t.part_number}, addr=0x{t.addr:08X})")
     print(f"payload       : {in_bin} ({len(payload)} B)")
     print(f"file_checksum : 0x{cks:08X}")
     print(f"saved         : {path} ({size} B)")
     errs = Vbf(out_vbf).check()
     print("validation    :", "OK - consistent" if not errs else f"ERRORS: {errs}")
+    return 1 if errs else 0
 
 
 def cmd_selftest():
@@ -198,6 +219,8 @@ def cmd_selftest():
 
 def main():
     a = sys.argv[1:]
+    force = '--force' in a
+    a = [x for x in a if x != '--force']
     if not a:
         print(__doc__)
         return 1
@@ -209,7 +232,7 @@ def main():
     elif c == 'unpack' and len(a) == 3:
         cmd_unpack(a[1], a[2])
     elif c == 'pack' and len(a) == 4:
-        cmd_pack(a[1], a[2], a[3])
+        return cmd_pack(a[1], a[2], a[3], force)
     elif c == 'selftest':
         return cmd_selftest()
     else:

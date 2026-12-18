@@ -12,6 +12,18 @@ This project produces a patched firmware image. **It does not read from or write
 - Your **original firmware image** and **EEPROM**, backed up and verified
 - Your **original VBF** file — used as the packing template, because it carries the correct part number, load address and CRC layout
 
+## The short way
+
+After Step 0, one command does Steps 1–4 for variant 1 and writes the VBF only if every check
+passes:
+
+```bash
+python tools/sweep_vbf.py original.vbf main_sweep.vbf
+```
+
+Then go to Step 5. The steps below are the same work done by hand — needed for variant 2, and
+useful if you want to see each stage.
+
 ## Step 0 — Back up
 
 Dump the full firmware **and** the EEPROM. Make at least two copies and verify them (compare sizes and hashes). If a flash goes wrong, these are your only way back. Do **not** skip this, and do **not** upload these files anywhere — they contain Ford code and your VIN.
@@ -52,7 +64,7 @@ Use your **original** VBF as the template, so the output keeps the correct part 
 python tools/vbf_tool.py pack original.vbf main_sweep.bin main_sweep.vbf
 ```
 
-The tool recomputes the checksums and validates the container. You should see `validation: OK`.
+The tool recomputes the checksums and validates the container. You should see `validation: OK`. It also refuses a template whose part number differs from the one inside your image — packing a 15.07 image into a 14.12 VBF, or the other way round, is stopped before anything is written.
 
 ## Step 4 — Verify before flashing (recommended)
 

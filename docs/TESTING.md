@@ -77,6 +77,11 @@ flash self-test
 ALL CHECKS PASSED - image looks sane.
 ```
 
+With `--disasm` (needs `pip install capstone`) it also prints what the CPU will execute: both
+hook sites and the whole code cave as Thumb instructions, followed by the literal pool — the
+state-word addresses, the `0x5B39` header, the thresholds, and this version's flags and
+power-state addresses. A quick way to read the patch with your own eyes.
+
 Any line that says `UNEXPECTED` or `DO NOT FLASH` means stop. The check has teeth — flip a
 single byte anywhere else in the file and it fails (twice: as an unexpected region and as a
 broken flash self-test sum).
@@ -91,7 +96,9 @@ python tools/vbf_tool.py unpack main_sweep.vbf roundtrip.bin
 cmp main_sweep.bin roundtrip.bin && echo "round-trip OK"
 ```
 
-`pack` also validates the container itself and should print `validation: OK`.
+`pack` also validates the container itself and should print `validation: OK`, and it refuses
+a template whose part number is not the one inside the image. `sweep_vbf.py` does this
+round-trip check by itself.
 
 ---
 
