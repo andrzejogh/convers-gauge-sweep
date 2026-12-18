@@ -1,7 +1,8 @@
 # Testing — before you touch the car
 
-> This project is new. The more of this you do, the more useful your report is if
-> something behaves differently on your vehicle.
+> The patch has been in daily use for months on 14.12 and 15.07 in one car. Your vehicle
+> and dump may still differ — the more of this you do, the more useful your report is if
+> something behaves differently.
 
 Everything on this page runs on your desk, against **your own dump**. No car, no CAN
 adapter, no risk.
@@ -13,8 +14,14 @@ adapter, no risk.
 You do not have to check compatibility by hand. Both tools read the exact bytes at every
 site they touch and **abort without writing** if anything differs:
 
+- the firmware version is recognised from the part number **and** every anchor (both hook
+  sites, the power-state getter, the factory code that accepts the request) — an image that
+  matches neither 14.12 nor 15.07 completely is refused, and so is an image that is already
+  patched;
 - every hook site must contain the expected `bl` instruction;
-- the code cave must be 448 bytes of zeros;
+- the code cave must be free (zeros on 14.12, `0xEF` filler on 15.07);
+- the flash self-test must still pass afterwards — the tool balances it (see
+  [HOW_IT_WORKS.md §7](HOW_IT_WORKS.md#7-firmware-1507-and-the-flash-self-test));
 - for the menu variant, the `Advanced` screen header must be present, the item count must
   be self-consistent, the first record must be the expected type, the screen tables must
   point where expected, and the destination must be free `0xEF` filler.
@@ -39,33 +46,41 @@ m0rtar's relocated Advanced menu; the menu variant of the patch does not apply h
 python tools/verify_patch.py main.bin main_sweep.bin
 ```
 
-It detects which variant you built, lists the changed regions, re-derives both branch
-targets the way the CPU will and confirms they now point into the code cave, and checks
-that the space used was genuinely empty beforehand.
+It detects the firmware version and which variant you built, lists the changed regions,
+re-derives both branch targets the way the CPU will and confirms they now point into the
+code cave, checks that the space used was genuinely empty beforehand, and recomputes the
+flash self-test sum. Example on stock 15.07:
 
 ```
+firmware: 15.07 (CS7T-14C026-CG)
+
 variant detected: 1 (default, no menu item)
 
 changed regions
-  file 0x02FFCA..0x02FFCD  (VA 0x034FCA)  4 bytes
-  file 0x030682..0x030685  (VA 0x035682)  4 bytes
-  file 0x0968AC..0x096967  (VA 0x09B8AC)  169 bytes
-  OK   177 changed bytes, all inside the expected regions
+  file 0x02FBF2..0x02FBF5  (VA 0x034BF2)  4 bytes
+  file 0x0302AA..0x0302AD  (VA 0x0352AA)  3 bytes
+  file 0x0EBFFC..0x0EBFFF  (VA 0x0F0FFC)  4 bytes
+  file 0x0F0000..0x0F00BB  (VA 0x0F5000)  188 bytes
+  OK   199 changed bytes, all inside the expected regions
 
 hooks
-  OK   power-on : original called 0x34ec8 as expected
-  OK   power-on : now calls the code cave at 0x9b8ac
-  OK   cluster-off: original called 0x3536a as expected
-  OK   cluster-off: now calls the code cave at 0x9b8fc
+  OK   power-on : original called 0x34af0 as expected
+  OK   power-on : now calls the code cave at 0xf5000
+  OK   cluster-off: original called 0x34f92 as expected
+  OK   cluster-off: now calls the code cave at 0xf5050
 
 code cave
-  OK   the 188 bytes used were all zero in the original
+  OK   the 188 bytes used were all 0xef filler in the original
+
+flash self-test
+  OK   flash self-test sum is 0
 
 ALL CHECKS PASSED - image looks sane.
 ```
 
 Any line that says `UNEXPECTED` or `DO NOT FLASH` means stop. The check has teeth — flip a
-single byte anywhere else in the file and it fails.
+single byte anywhere else in the file and it fails (twice: as an unexpected region and as a
+broken flash self-test sum).
 
 ## 3. Verify the VBF round-trip
 
@@ -85,7 +100,9 @@ cmp main_sweep.bin roundtrip.bin && echo "round-trip OK"
 
 The patch is developed against an emulator harness that loads the firmware into a Unicorn
 ARM core and runs **the cluster's real gauge task** (`FUN_0x353DE`) pass by pass, reading
-back the actual module registers. The suite currently has 20 checks, including:
+back the actual module registers. The suite currently has 20 checks, including (addresses
+as on 14.12; the 15.07 port was run through the same harness — see
+[HOW_IT_WORKS.md §7](HOW_IT_WORKS.md#7-firmware-1507-and-the-flash-self-test)):
 
 | check | what it does |
 |---|---|
@@ -96,7 +113,7 @@ back the actual module registers. The suite currently has 20 checks, including:
 | text buffer | 1800 passes while the `0x400092DE` buffer is cleared and rewritten over and over → **one** request, and the patch writes nothing into that buffer |
 | driving | 10 000 passes with the time base jumping over its whole range → **one** request, and the clearing hook executes **zero** times |
 | short cycle | a short run must not be cleared by the short threshold, but must be by the long one |
-| image diff | the patched image differs from stock only in the two hooks and the cave |
+| image diff | the patched image differs from stock only in the two hooks, the cave and the flash balancing word |
 
 That harness is part of the development tree rather than this repository, because it also
 needs a firmware image to run against and several tools that are not specific to this
@@ -109,7 +126,8 @@ publish, and knowing somebody would use it is a good reason to do the work.
 
 Useful reports say what you saw, in this order:
 
-1. vehicle, firmware part number, and which variant you built;
+1. vehicle, firmware version and part number (the first line of the patch output), and
+   which variant you built;
 2. what happened at the **first** ignition after flashing;
 3. what happened at the **next few** ignition cycles;
 4. anything at all while driving.

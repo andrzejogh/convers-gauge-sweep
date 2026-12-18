@@ -4,6 +4,10 @@ The short version: the firmware already knows how to sweep the needles. This pat
 to, once per ignition cycle, and spends most of its code deciding when "once per ignition
 cycle" has come around again.
 
+Addresses in sections 1–6 are those of **14.12**, where the design was developed. The patch
+supports **15.07** as well; section 7 lists what is different there, and how both versions
+are kept passing the cluster's flash self-test.
+
 ---
 
 ## 1. The sweep is not ours
@@ -209,3 +213,62 @@ storage in EEPROM. The patch only reads it.
 
 On firmware without that relocated screen the header check fails and the tool aborts
 without writing anything — which is why the menu variant cannot damage a stock image.
+
+---
+
+## 7. Firmware 15.07, and the flash self-test
+
+### Same design, measured addresses
+
+The 15.07 support is the same design, instruction for instruction — only the addresses differ.
+Each 14.12 function was found in 15.07 by a **masked signature of its body** (every `bl` and
+every pc-relative literal offset wildcarded, everything else exact), with exactly one hit
+each. The gauge module code moved by −0x3D8, its SRAM struct by +0x10.
+
+| | 14.12 (`CS7T-14C026-CD`) | 15.07 (`CS7T-14C026-CG`) |
+|---|---|---|
+| power-ON branch call (hook 1) | `0x34FCA` `bl 0x34EC8` | `0x34BF2` `bl 0x34AF0` |
+| state-22 dispatcher call (hook 2) | `0x35682` `bl 0x3536A` | `0x352AA` `bl 0x34F92` |
+| task that accepts the request | `0x353DE` | `0x35006` |
+| gauge module flags (bit 7 = request) | `0x400075EA` | `0x400075FA` |
+| power state (2/3 = on) | `0x40006B31`, getter `0x22C32` | `0x40006B45`, getter `0x22CD6` |
+| code cave | `0x9B8AC` (zeros) | `0xF5000` (`0xEF` linker filler) |
+| state words | `0x4000BFF4` / `0x4000BFF8` | `0x4000BFF4` / `0x4000BFF8` (unchanged) |
+
+[tools/fw_versions.py](../tools/fw_versions.py) holds this table. Before writing anything, the
+patch checks on the image that both hooks hold the expected `bl`, that the power getter really
+reads the power-state byte, and that the task really is the factory "bit 7 + state 9 → `0x70`"
+code addressing the expected flags byte.
+
+The startup code (ARM `0x5348..0x5410`) is the same as in 14.12 apart from the section bounds
+(`.data` up to `0x40001914`, `.bss` up to `0x4000B038`). The stack still tops out at
+`0x4000BFEC`, and `0x4000BFF0..0x4000BFFE` has no reference anywhere in the 15.07 image either,
+so the state words stay where the car proved them.
+
+On a car this code has been in daily use on 15.07 since October 2026 — the code this
+repository generates is byte-for-byte the code in that car — with no problems observed. The
+emulator shows the whole chain on 15.07 as on 14.12: the cave sets `0x80`, the factory task
+accepts it (`0x70`), the three factory stages follow (`0x60` → `0x40` → `0x00`), exactly one
+request, and the state-22 hook executes zero times while powered.
+
+### The flash self-test
+
+The firmware checks its own flash in the background: 32 blocks of `0x8000` bytes
+(`0x000000..0x0FFFFF`), one block per pass of a periodic task (`0x424B8` on 14.12, `0x42230`
+on 15.07), added up as 32-bit big-endian words. The total must be **0**, and the factory
+application image adds up to exactly 0.
+
+Any patch changes that total. If nothing compensates, the test fails, the cluster stores
+**DTC U3000** and sets an internal-fault bit in CAN frame `0x230` — on a car with adaptive
+cruise control that shows up as **"ACC not available"** a few seconds after start.
+
+So the last step of `apply_gauge_sweep.py` is to set one word of empty `0xEF` linker filler,
+at `0x0F0FFC` in both versions, to whatever makes the image add up to 0 again. Images that
+have the test switched off — the `bne` in its "done?" routine replaced by a `nop`, as in
+m0rtar's 14.12 build — are recognised and left untouched, so the 14.12 output on that build is
+byte-identical to what earlier releases produced. `verify_patch.py` recomputes the sum on the
+patched image and refuses it if it is not 0.
+
+[convers-bt-audio](https://github.com/andrzejogh/convers-bt-audio) uses the same word and the
+same rule (re-balance from the current state), so the two patches can be applied in either
+order and give the same image.

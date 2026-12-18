@@ -7,7 +7,10 @@ Answers one question: does the patched file differ from the original ONLY where 
 supposed to? Anything else means something went wrong, and you should not flash.
 
 It also re-derives the branch targets from the patched bytes - the same way the CPU
-will - and confirms both hooks now point into the code cave.
+will - and confirms both hooks now point into the code cave, and that the image still
+passes the cluster's own flash self-test (otherwise: DTC U3000, "ACC not available").
+Works for every firmware version in fw_versions.py; the version is detected from the
+original image.
 
 Needs nothing but Python 3. (The disassembly listing is optional and uses Capstone if
 you have it installed.)
@@ -15,27 +18,16 @@ you have it installed.)
 Usage:
   python verify_patch.py <original.bin> <patched.bin> [--disasm]
 """
-import struct, sys
+import os, sys
 
-BASE = 0x5000
-HOOK_TICK, ORIG_TICK = 0x34fca, 0x34ec8
-HOOK_OFF, ORIG_OFF = 0x35682, 0x3536a
-CAVE = 0x9b8ac
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fw_versions import BASE, Refused, detect, bl_target, sum_ok  # noqa: E402
+
 CAVE_MAX = 0x200
+# m0rtar's 14.12 Advanced menu (apply_menu_item.py)
 MENU_PTRS = (0x4b39a, 0x4c072)
 MENU_DESC = 0xddd00
 MENU_DESC_MAX = 0x400
-
-
-def bl_target(d, va):
-    """Decode a Thumb-1 BL pair exactly as the CPU does."""
-    h1, h2 = struct.unpack(">HH", d[va - BASE:va - BASE + 4])
-    if (h1 & 0xF800) != 0xF000:
-        return None
-    off = ((h1 & 0x7FF) << 12) | ((h2 & 0x7FF) << 1)
-    if off & 0x400000:
-        off -= 0x800000
-    return va + 4 + off
 
 
 def main():
@@ -60,12 +52,22 @@ def main():
     if len(orig) != len(new):
         return 1
 
+    try:
+        version, c = detect(orig)
+    except Refused as e:
+        print(f"\n  FAIL  the ORIGINAL image is not a supported firmware:\n{e}")
+        return 1
+    print(f"\nfirmware: {version} ({c['part']})")
+    HOOK_TICK, ORIG_TICK = c["HOOK_TICK"], c["ORIG_TICK"]
+    HOOK_OFF, ORIG_OFF = c["HOOK_OFF"], c["ORIG_OFF"]
+    CAVE, FILL, SUM_WORD = c["CAVE"], c["CAVE_FILL"], c["SUM_WORD"]
+
     diff = [i for i in range(len(orig)) if orig[i] != new[i]]
     if not diff:
         print("\n  FAIL  the images are identical - the patch did not apply")
         return 1
 
-    menu = any((p - BASE) in diff for p in MENU_PTRS)
+    menu = c["MENU"] and any((p - BASE) in diff for p in MENU_PTRS)
     variant = "2 (with the Advanced menu item)" if menu else "1 (default, no menu item)"
     print(f"\nvariant detected: {variant}")
 
@@ -73,6 +75,7 @@ def main():
     for h in (HOOK_TICK, HOOK_OFF):
         allowed |= set(range(h - BASE, h - BASE + 4))
     allowed |= set(range(CAVE - BASE, CAVE - BASE + CAVE_MAX))
+    allowed |= set(range(SUM_WORD - BASE, SUM_WORD - BASE + 4))
     if menu:
         for p in MENU_PTRS:
             allowed.add(p - BASE)
@@ -112,8 +115,8 @@ def main():
     print("\ncode cave")
     co = CAVE - BASE
     used = max((i for i in diff if co <= i < co + CAVE_MAX), default=co) - co + 1
-    check(all(b == 0 for b in orig[co:co + used]),
-          f"the {used} bytes used were all zero in the original",
+    check(all(b == FILL for b in orig[co:co + used]),
+          f"the {used} bytes used were all {FILL:#04x} filler in the original",
           "the cave was NOT empty in the original - something else lives there")
 
     if menu:
@@ -123,6 +126,10 @@ def main():
         check(all(b == 0xEF for b in orig[no:no + dused]),
               f"the {dused} bytes used were all 0xEF filler in the original",
               "the descriptor area was NOT free filler - do not flash")
+
+    print("\nflash self-test")
+    good, text = sum_ok(new, c)
+    check(good, text, text + " - DO NOT FLASH")
 
     print("\n" + ("ALL CHECKS PASSED - image looks sane." if ok else
                  "SOMETHING IS WRONG - do not flash this image."))

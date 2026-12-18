@@ -9,28 +9,26 @@ Ships with a second, optional tool: a generic way to add your **own on/off item 
 
 ---
 
-## 🧪 Project status — NEW AND UNDER VERIFICATION
+## ✅ Project status — WORKING, IN DAILY USE ON BOTH FIRMWARE VERSIONS
 
-**This is a young project, published for testing.**
+**The patch works.** It has been in daily use for several months, on both supported firmware
+versions: first on **14.12** (from August 2026), then on **15.07** (from October 2026, in the
+same car after its update to 15.07). Over that time **no problems were observed**: exactly
+one sweep per ignition cycle, nothing unexpected while driving, the menu item behaves
+correctly. The code this repository generates for 15.07 (two hooks and the code cave) is
+byte-for-byte the sweep code that has been running in that car.
 
-The current version has been flashed to a real car and works there: exactly one sweep per
-ignition cycle, nothing unexpected while driving, menu behaves correctly. It also passes a 20-check emulator
-suite that runs the cluster's real gauge task (see [docs/TESTING.md](docs/TESTING.md)).
-
-**Update — one open question now closed.** The patch keeps its "sweep already done" marker in
-a 16-byte window at the very top of SRAM, and the one thing earlier evidence could only infer
-was whether the cluster **bootloader** leaves that window alone between restarts.
+It also passes a 20-check emulator suite that runs the cluster's real gauge task (see
+[docs/TESTING.md](docs/TESTING.md)), and the one memory-safety question static analysis could
+not settle on its own — whether the cluster **bootloader** leaves the 16-byte SRAM window
+holding the "sweep already done" marker alone between restarts — has been answered directly:
 [@wojtkowiak](https://github.com/wojtkowiak) disassembled a JTAG dump of the bootloader and
-confirmed it directly: its stack tops out well below the window and it never writes into it
-(details in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)). Thanks! That turns the strongest
-remaining "we believe" into "we checked".
+confirmed that its stack tops out well below the window and it never writes into it (details
+in [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)).
 
-That is **one car, one firmware build, over days — not months**. It has not yet been
-verified across different vehicles, firmware variants or long-term use. If you flash it,
-please treat yourself as a tester: read [docs/TESTING.md](docs/TESTING.md) first, run it in
-the emulator against your own dump before touching the car, and
-[open an issue](../../issues) with what you see — good or bad. Reports are the only thing
-that turns "works on my car" into "works".
+Long-term use so far means **one car** (Mondeo MK4 FL). Reports from other vehicles are very
+welcome — read [docs/TESTING.md](docs/TESTING.md), run the tools against your own dump before
+touching the car, and [open an issue](../../issues) with what you see, good or bad.
 
 ---
 
@@ -67,16 +65,19 @@ That distinction matters:
   nothing in the speed path.
 
 **10 bytes** of existing code are modified — two `bl` instructions retargeted, and two
-pointer bytes for the menu variant. Everything else is written into space that was empty.
+pointer bytes for the menu variant. Everything else is written into space that was empty,
+plus one 4-byte word that keeps the cluster's flash self-test passing (see
+[Compatibility](#compatibility)).
 
 ---
 
 ## Two variants — pick the right one
 
-### 1. Default — no menu item (recommended, works on any 1412-FL)
+### 1. Default — no menu item (recommended, works on 14.12 and 15.07)
 
 The sweep is always on. Nothing is added to any menu. This is the variant to use unless
-you specifically want a switch.
+you specifically want a switch. The firmware version is recognised from the image itself —
+the command is the same for both.
 
 ```bash
 python tools/apply_gauge_sweep.py main.bin main_sweep.bin
@@ -89,7 +90,7 @@ Adds a switchable **`Gauge sweep`** entry to `Settings → Advanced`. The settin
 by the cluster's own menu engine and survives ignition cycles. Switching it back on gives
 you an immediate needle test, which is a pleasant way to show it off.
 
-> **⚠️ This variant only applies to firmware modified by m0rtar** — the build whose
+> **⚠️ This variant only applies to 14.12 firmware modified by m0rtar** — the build whose
 > `Advanced` menu already contains `Digital speed` and `Engine temp & Voltage`. On stock
 > firmware that menu screen does not exist in the form this tool clones.
 >
@@ -120,16 +121,29 @@ and can add an on/off item for **your own** modification just as well.
 | | |
 |---|---|
 | Cluster | Ford **Convers+** (MAC7116, ARM7TDMI-S, Thumb, big-endian) |
-| Firmware | **1412-FL**, `main` partition `CS7T-14C026-CD`, based at `0x5000` |
-| Confirmed on | Mondeo MK4 FL (facelift) |
-| Variant 2 additionally | firmware modified by **m0rtar** (Advanced menu with Digital speed) |
+| Firmware | **14.12** (`main` partition `CS7T-14C026-CD`) and **15.07** (`CS7T-14C026-CG`), based at `0x5000` |
+| In daily use on | Mondeo MK4 FL (facelift) — 14.12 from August 2026, 15.07 from October 2026 |
+| Variant 2 additionally | 14.12 firmware modified by **m0rtar** (Advanced menu with Digital speed) |
 
-The scripts **verify the exact bytes** at every hook site and at the code cave, and abort
-if anything differs. That makes trying it on a different build safe: it either matches or
-it refuses. If it refuses on your dump, please open an issue with the message — that tells
-us about a firmware variant we have not seen.
+The version is recognised from the image: its part number **and** every anchor the patch
+relies on (both hook sites, the power-state getter, the factory code that accepts the sweep
+request) must match one entry of [tools/fw_versions.py](tools/fw_versions.py) exactly. The
+addresses for each version were measured on that version's image, never derived by
+arithmetic. Anything else is refused before a single byte is written, which makes trying it
+on a different build safe: it either matches or it refuses. If it refuses on your dump,
+please open an issue with the message — that tells us about a firmware variant we have not
+seen.
 
----
+### Flash self-test (U3000 / "ACC not available")
+
+The cluster continuously adds up its own flash as 32-bit words, and the total must be zero.
+Any patch changes that total; if nothing compensates, the cluster logs **DTC U3000** and
+reports an internal fault on CAN — on a car with adaptive cruise control you get **"ACC not
+available"** a few seconds after start. The patch therefore finishes by setting one word of
+empty filler (`0x0F0FFC`) so the image adds up to zero again, and `verify_patch.py` checks
+it. Images that already have the test switched off (m0rtar's 14.12 build does) are left
+exactly as they were. [convers-bt-audio](https://github.com/andrzejogh/convers-bt-audio)
+uses the same word in the same way, so the two patches can be applied in either order.
 
 ## Requirements
 
@@ -143,6 +157,7 @@ us about a firmware variant we have not seen.
 
 ```
 tools/apply_gauge_sweep.py   the patch itself (two code veneers, one code cave)
+tools/fw_versions.py         supported firmware versions, their addresses, flash self-test
 tools/apply_menu_item.py     add your own on/off item to the Advanced menu
 tools/vbf_tool.py            VBF <-> BIN, with checksums
 tools/verify_patch.py        check a patched image before you flash it
@@ -169,7 +184,7 @@ docs/TESTING.md              verify on your own dump before touching the car
   They come from two different variables and two different processing chains — the needle
   goes through the factory calibration table (which by law reads high), the digital value
   does not. This patch touches neither of them.
-- **Variant 2 needs m0rtar's firmware**, as described above.
+- **Variant 2 needs m0rtar's 14.12 firmware**, as described above. On 15.07 use variant 1.
 
 ---
 
